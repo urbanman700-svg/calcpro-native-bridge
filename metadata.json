@@ -1,0 +1,9 @@
+{
+  "name": "CalcPro Suite",
+  "description": "36-in-1 calculator app with scientific, financial, programmer, BMI, EMI, SIP tools and offline support.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

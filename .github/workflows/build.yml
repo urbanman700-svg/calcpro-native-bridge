@@ -1,0 +1,103 @@
+name: Android Build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pre-build Checks (Target SDK 35 & ProGuard)
+        env:
+          ENABLE_PROGUARD: "false"
+        run: |
+          find . -name "build.gradle*" -exec sed -i 's/targetSdk = 3[0-4]/targetSdk = 35/g' {} + || true
+          find . -name "build.gradle*" -exec sed -i 's/targetSdk 3[0-4]/targetSdk 35/g' {} + || true
+          find . -name "build.gradle*" -exec sed -i 's/compileSdk = 3[0-4]/compileSdk = 35/g' {} + || true
+          find . -name "build.gradle*" -exec sed -i 's/compileSdk 3[0-4]/compileSdk 35/g' {} + || true
+          if [ "$ENABLE_PROGUARD" = "true" ]; then
+            find . -name "build.gradle*" -exec sed -i 's/isMinifyEnabled = false/isMinifyEnabled = true/g' {} + || true
+            find . -name "build.gradle*" -exec sed -i 's/minifyEnabled false/minifyEnabled true/g' {} + || true
+          fi
+      - name: set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+      - name: Regenerate Gradle Wrapper
+        run: |
+          rm -f gradle/wrapper/gradle-wrapper.jar || true
+          gradle wrapper --gradle-version 8.7 || true
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew || true
+      - name: Build with Gradle
+        env:
+          BUILD_FORMAT: "apk"
+          GRADLE_DEBUG_TASK: "assembleDebug"
+          IS_RELEASE: "true"
+        run: |
+          if [ "$IS_RELEASE" = "true" ]; then
+            if [ "$BUILD_FORMAT" = "aab" ]; then
+              GRADLE_TASK="bundleRelease"
+            else
+              GRADLE_TASK="assembleRelease"
+            fi
+          else
+            GRADLE_TASK="assembleDebug"
+          fi
+          
+          if [ -f "./gradlew" ]; then
+            ./gradlew $GRADLE_TASK --no-daemon
+          else
+            gradle $GRADLE_TASK --no-daemon
+          fi
+      - name: Sign Release Artifact
+        env:
+          KEYSTORE_B64: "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"
+          KEYSTORE_PWD: "calcpro"
+          ALIAS: "calcpro"
+          KEY_PWD: "calcpro"
+          BUILD_FORMAT: "apk"
+        run: |
+          echo "::add-mask::$KEYSTORE_B64"
+          echo "::add-mask::$KEYSTORE_PWD"
+          echo "::add-mask::$KEY_PWD"
+          
+          # 1. Decode keystore file
+          echo "$KEYSTORE_B64" | base64 -d > release.keystore
+          
+          # 2. Create output directory
+          mkdir -p dist-out
+          
+          # 3. Perform signing
+          if [ "$BUILD_FORMAT" = "aab" ]; then
+            TARGET_AAB=$(find . -name "*.aab" | grep -v "node_modules" | head -n 1)
+            if [ -n "$TARGET_AAB" ]; then
+              echo "Signing AAB: $TARGET_AAB"
+              jarsigner -keystore release.keystore -storepass "$KEYSTORE_PWD" -keypass "$KEY_PWD" "$TARGET_AAB" "$ALIAS"
+              cp "$TARGET_AAB" dist-out/app-release.aab
+              echo "AAB signed successfully"
+            else
+              echo "Error: Could not find any AAB files to sign"
+              exit 1
+            fi
+          else
+            TARGET_APK=$(find . -name "*unsigned.apk" -o -name "*release.apk" | grep -v "node_modules" | head -n 1)
+            if [ -n "$TARGET_APK" ]; then
+              echo "Signing APK: $TARGET_APK"
+              APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | sort -V | tail -n 1)
+              $APKSIGNER sign --ks release.keystore --ks-key-alias "$ALIAS" --ks-pass pass:"$KEYSTORE_PWD" --key-pass pass:"$KEY_PWD" --out dist-out/app-release.apk "$TARGET_APK"
+              echo "APK signed successfully"
+            else
+              echo "Error: Could not find any APK files to sign"
+              exit 1
+            fi
+          fi
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-signed-apk
+          path: |
+            dist-out/app-release.apk
+      
